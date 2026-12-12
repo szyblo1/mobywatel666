@@ -24,9 +24,7 @@ document.querySelectorAll(".selector_option").forEach((option) => {
 
 var upload = document.querySelector(".upload");
 
-var imageInput = document.createElement("input");
-imageInput.type = "file";
-imageInput.accept = ".jpeg,.png,.gif";
+var imageInput = document.getElementById("uploadInput");
 
 document.querySelectorAll(".input_holder").forEach((element) => {
     var input = element.querySelector(".input");
@@ -41,48 +39,59 @@ upload.addEventListener('click', () => {
 });
 
 imageInput.addEventListener('change', (event) => {
+    var file = imageInput.files[0];
+    if (!file) return;
+    var previousKey = upload.getAttribute("selected");
+
     upload.classList.remove("upload_loaded");
     upload.classList.add("upload_loading");
     upload.removeAttribute("selected");
 
-    var file = imageInput.files[0];
+    shrinkImage(file, (dataUrl) => {
+        upload.classList.remove("upload_loading");
+        if (!dataUrl) {
+            upload.classList.add("error_shown");
+            return;
+        }
+
+        var key = "photo-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+        try {
+            if (previousKey) localStorage.removeItem(previousKey);
+            localStorage.setItem(key, dataUrl);
+        } catch (err) {
+            console.error("Photo storage failed:", err);
+            upload.classList.add("error_shown");
+            return;
+        }
+
+        upload.classList.remove("error_shown");
+        upload.setAttribute("selected", key);
+        upload.classList.add("upload_loaded");
+        upload.querySelector(".upload_uploaded").src = dataUrl;
+    });
+});
+
+// Zdjęcia z telefonu są zbyt duże na localStorage, więc zmniejszamy je przed zapisem.
+function shrinkImage(file, done) {
     var reader = new FileReader();
 
     reader.onload = function() {
-        var base64Image = reader.result.split(',')[1];
-
-        var data = new FormData();
-        data.append("key", "99995f1922de96ce94f5af06288ff671"); // IMGBB API key
-        data.append("image", base64Image);
-
-        fetch('https://api.imgbb.com/1/upload', {
-            method: 'POST',
-            body: data
-        })
-        .then(result => result.json())
-        .then(response => {
-            if(response.success) {
-                var url = response.data.url;
-                upload.classList.remove("error_shown");
-                upload.setAttribute("selected", url);
-                upload.classList.add("upload_loaded");
-                upload.classList.remove("upload_loading");
-                upload.querySelector(".upload_uploaded").src = url;
-            } else {
-                console.error("Upload failed:", response);
-                upload.classList.remove("upload_loading");
-                upload.classList.add("error_shown");
-            }
-        })
-        .catch(err => {
-            console.error("Upload error:", err);
-            upload.classList.remove("upload_loading");
-            upload.classList.add("error_shown");
-        });
+        var img = new Image();
+        img.onload = function() {
+            var scale = Math.min(1, 900 / Math.max(img.width, img.height));
+            var canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            done(canvas.toDataURL("image/jpeg", 0.8));
+        };
+        img.onerror = function() { done(null); };
+        img.src = reader.result;
     };
 
+    reader.onerror = function() { done(null); };
     reader.readAsDataURL(file);
-});
+}
 
 document.querySelector(".go").addEventListener('click', () => {
     var empty = [];
